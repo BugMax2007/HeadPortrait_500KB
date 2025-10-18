@@ -7,15 +7,7 @@ import secrets
 from pathlib import Path
 from typing import Optional
 
-from flask import (
-    Flask,
-    flash,
-    redirect,
-    render_template,
-    request,
-    send_from_directory,
-    url_for,
-)
+from flask import Flask, flash, render_template, request, send_from_directory, url_for
 from werkzeug.utils import secure_filename
 
 from compress_image import compress_image_file
@@ -42,6 +34,7 @@ def create_app() -> Flask:
             "min_quality": 20,
             "scale_step": 0.9,
             "min_scale": 0.3,
+            "sharpen": True,
         }
         if request.method == "POST":
             file = request.files.get("image")
@@ -49,6 +42,7 @@ def create_app() -> Flask:
             min_quality = _parse_int(request.form.get("min_quality"), fallback=20)
             scale_step = _parse_float(request.form.get("scale_step"), fallback=0.9)
             min_scale = _parse_float(request.form.get("min_scale"), fallback=0.3)
+            sharpen = request.form.get("sharpen") == "on"
 
             form_values.update(
                 {
@@ -56,6 +50,7 @@ def create_app() -> Flask:
                     "min_quality": min_quality,
                     "scale_step": scale_step,
                     "min_scale": min_scale,
+                    "sharpen": sharpen,
                 }
             )
 
@@ -88,6 +83,7 @@ def create_app() -> Flask:
                             min_quality=min_quality,
                             scale_step=scale_step,
                             min_scale=min_scale,
+                            sharpen=sharpen,
                         )
                     except Exception as exc:  # pragma: no cover - surface error
                         flash(str(exc))

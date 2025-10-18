@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 from typing import Optional, Tuple
 
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
 
 try:
     LANCZOS = Image.Resampling.LANCZOS  # Pillow >= 9.1
@@ -60,6 +60,13 @@ def parse_args() -> argparse.Namespace:
         default=0.3,
         help="Smallest fraction of the original dimensions to consider. Default: 0.3.",
     )
+    parser.add_argument(
+        "--no-sharpen",
+        dest="sharpen",
+        action="store_false",
+        help="Disable post-resize sharpening filter (enabled by default).",
+    )
+    parser.set_defaults(sharpen=True)
     return parser.parse_args()
 
 
@@ -73,6 +80,7 @@ def main() -> None:
             min_quality=args.min_quality,
             scale_step=args.scale_step,
             min_scale=args.min_scale,
+            sharpen=args.sharpen,
         )
     except Exception as exc:  # pragma: no cover - CLI surface
         sys.exit(str(exc))
@@ -105,6 +113,7 @@ def compress_image_file(
     min_quality: int = 20,
     scale_step: float = 0.9,
     min_scale: float = 0.3,
+    sharpen: bool = True,
 ) -> dict:
     """Compress `input_path` and persist result to `output_path`.
 
@@ -139,6 +148,7 @@ def compress_image_file(
                 "quality": None,
                 "target_bytes": target_bytes,
                 "original_size": original_size,
+                "sharpen": sharpen,
             }
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source_path, output)
@@ -151,6 +161,7 @@ def compress_image_file(
             "quality": None,
             "target_bytes": target_bytes,
             "original_size": original_size,
+            "sharpen": sharpen,
         }
 
     compressed = compress_to_target(
@@ -159,6 +170,7 @@ def compress_image_file(
         min_quality=min_quality,
         scale_step=scale_step,
         min_scale=min_scale,
+        sharpen=sharpen,
     )
 
     if compressed is None:
@@ -181,6 +193,7 @@ def compress_image_file(
         "quality": quality_used,
         "target_bytes": target_bytes,
         "original_size": original_size,
+        "sharpen": sharpen,
     }
 
 
@@ -191,6 +204,7 @@ def compress_to_target(
     min_quality: int,
     scale_step: float,
     min_scale: float,
+    sharpen: bool,
 ) -> Optional[Tuple[bytes, int, int, Tuple[int, int]]]:
     """Try to reach `target_bytes` by tweaking quality and, if needed, scaling down."""
     if not (0 < min_quality <= MAX_JPEG_QUALITY):
@@ -207,6 +221,8 @@ def compress_to_target(
             )
             # LANCZOS gives best perceptual quality when downscaling photographs.
             scaled_image = image.resize(new_dimensions, LANCZOS)
+            if sharpen:
+                scaled_image = _apply_sharpen(scaled_image)
         else:
             new_dimensions = image.size
             scaled_image = image
@@ -248,12 +264,19 @@ def _binary_search_jpeg(
 
 def _encode_jpeg(image: Image.Image, quality: int) -> bytes:
     buffer = io.BytesIO()
-    image.save(buffer, format="JPEG", quality=quality, optimize=True)
+    save_kwargs = {"quality": quality, "optimize": True, "progressive": True, "subsampling": 0}
+    try:
+        image.save(buffer, format="JPEG", **save_kwargs)
+    except TypeError:
+        save_kwargs.pop("subsampling", None)
+        image.save(buffer, format="JPEG", **save_kwargs)
     return buffer.getvalue()
 
 
 def _prepare_for_jpeg(image: Image.Image) -> Image.Image:
     """Convert the image to an RGB JPEG-safe mode, flattening alpha if needed."""
+    image = ImageOps.exif_transpose(image)
+
     if image.mode in ("RGBA", "LA"):
         background = Image.new("RGB", image.size, (255, 255, 255))
         alpha = image.split()[-1]
@@ -271,6 +294,11 @@ def _prepare_for_jpeg(image: Image.Image) -> Image.Image:
 
 def _format_size(num_bytes: int) -> str:
     return f"{num_bytes / 1024:.1f} KB"
+
+
+def _apply_sharpen(image: Image.Image) -> Image.Image:
+    """Boost local contrast slightly to counteract blur introduced by resizing."""
+    return image.filter(ImageFilter.UnsharpMask(radius=1.5, percent=150, threshold=3))
 
 
 if __name__ == "__main__":
