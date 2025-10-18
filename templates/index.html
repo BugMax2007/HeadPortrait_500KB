@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>图片压缩到 500KB</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <main class="container">
+        <h1>图片压缩工具</h1>
+        <p class="subtitle">上传一张图片，我们会尝试压缩到目标大小（默认 500KB）。</p>
+
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <ul class="flash-messages">
+                    {% for message in messages %}
+                        <li>{{ message }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        {% endwith %}
+
+        <form class="form" method="post" enctype="multipart/form-data">
+            <label class="form-field">
+                <span>选择图片</span>
+                <input type="file" name="image" accept="image/*" required>
+            </label>
+
+            <label class="form-field">
+                <span>目标大小 (KB)</span>
+                <input type="number" name="target_kb" min="1" value="{{ form.target_kb }}">
+            </label>
+
+            <details class="form-advanced">
+                <summary>高级参数（可选）</summary>
+                <div class="advanced-grid">
+                    <label>
+                        <span>最小 JPEG 质量</span>
+                        <input type="number" name="min_quality" min="1" max="95" value="{{ form.min_quality }}">
+                    </label>
+                    <label>
+                        <span>缩放步长</span>
+                        <input type="number" name="scale_step" min="0.1" max="0.99" step="0.01" value="{{ form.scale_step }}">
+                    </label>
+                    <label>
+                        <span>最小缩放比例</span>
+                        <input type="number" name="min_scale" min="0.1" max="1" step="0.05" value="{{ form.min_scale }}">
+                    </label>
+                </div>
+            </details>
+
+            <button type="submit" class="btn-primary">开始压缩</button>
+        </form>
+
+        {% if result %}
+            <section class="result">
+                <h2>压缩结果</h2>
+                <dl>
+                    <div>
+                        <dt>原始大小</dt>
+                        <dd>{{ "%.1f KB"|format(result.original_size / 1024) }}</dd>
+                    </div>
+                    <div>
+                        <dt>压缩后大小</dt>
+                        <dd>{{ "%.1f KB"|format(result.final_size / 1024) }}</dd>
+                    </div>
+                    <div>
+                        <dt>尺寸</dt>
+                        <dd>{{ result.dimensions[0] }} × {{ result.dimensions[1] }}</dd>
+                    </div>
+                    {% if result.quality %}
+                    <div>
+                        <dt>JPEG 质量</dt>
+                        <dd>{{ result.quality }}</dd>
+                    </div>
+                    {% endif %}
+                </dl>
+
+                <a class="btn-secondary" href="{{ result.download_url }}">下载压缩后的图片</a>
+            </section>
+        {% endif %}
+    </main>
+</body>
+</html>
